@@ -153,7 +153,7 @@ const skills = {
 			return player.countMark("baonu") >= 2 && game.hasPlayer(target => lib.skill.mbwuqian.filterTarget(null, player, target));
 		},
 		filterTarget(card, player, target) {
-			return !target.getStorage("mbwuqian_targeted").includes(player);
+			return target !== player && !target.getStorage("mbwuqian_targeted").includes(player);
 		},
 		async content(event, trigger, player) {
 			const { target } = event;
@@ -340,11 +340,12 @@ const skills = {
 	},
 	//手杀丁尚涴
 	mbzhaofu: {
-		audio: 2,
+		audio: 4,
+		logAudio: index => (typeof index == "number" ? `mbzhaofu${index}.mp3` : 2),
 		enable: "chooseToUse",
 		usable: 1,
-		basicList: ["sha", "shan", "jiu", "tao"],
-		derivation: ["sha", "shan", "jiu", "tao"].map(i => "mbzhaofu_" + i),
+		basicList: ["sha", "shan", "tao", "jiu"],
+		derivation: ["sha", "shan", "tao", "jiu"].map(i => "mbzhaofu_" + i),
 		getList(event, player) {
 			const list = lib.inpile_nature.slice(0);
 			list.unshift(null);
@@ -363,7 +364,7 @@ const skills = {
 			return vcards;
 		},
 		filter(event, player) {
-			if (player.countCards("h") != player.countDiscardableCards(player, "h") || !player.countCards("h")) {
+			if (player.countCards("h") != player.countDiscardableCards(player, "h") || !player.hasCards("h")) {
 				return false;
 			}
 			return get.info("mbzhaofu").getList(event, player).length;
@@ -398,12 +399,13 @@ const skills = {
 					},
 					log: false,
 					async precontent(event, trigger, player) {
-						player.logSkill("mbzhaofu");
-						event.result.cards = [];
 						const cards = player.getCards("h"),
 							name = event.result.card.name;
+						event.result.cards = [];
+						const num = get.info("mbzhaofu").basicList.indexOf(name) + 1
+						player.logSkill("mbzhaofu", null, null, null, [num]);
 						await player.modedDiscard({ cards });
-						if (cards.length == get.info("mbzhaofu").basicList.indexOf(name) + 1 && game.hasPlayer(current => player !== current)) {
+						if (cards.length == num && game.hasPlayer(current => player !== current)) {
 							const result = await player
 								.chooseTarget({
 									prompt: get.prompt("mbzhaofu"),
@@ -453,9 +455,7 @@ const skills = {
 				},
 			},
 		},
-		subSkill: {
-			backup: {},
-		},
+		subSkill: { backup: {} },
 	},
 	mbzhaofu_sha: {
 		enable: "chooseToUse",
@@ -510,7 +510,8 @@ const skills = {
 		onremove(player, skill) {
 			player.removeSkill(skill + "_first");
 		},
-		audio: 2,
+		audio: 6,
+		logAudio: () => ["mbqiliu3.mp3", "mbqiliu4.mp3"],
 		trigger: { player: "useCardAfter" },
 		filter(event, player, name) {
 			return event.card.name == "tao" && player != _status.currentPhase && event.targets?.some(target => target != player);
@@ -528,6 +529,7 @@ const skills = {
 		subSkill: {
 			draw: {
 				audio: "mbqiliu",
+				logAudio: () => 2,
 				trigger: {
 					player: "loseAfter",
 					global: ["equipAfter", "addJudgeAfter", "gainAfter", "loseAsyncAfter", "addToExpansionAfter"],
@@ -544,19 +546,11 @@ const skills = {
 					) {
 						return false;
 					}
-					const num =
-						player.actionHistory.filter(evt => {
-							return evt.isMe && !evt.isSkipped;
-						}).length - (player == _status.currentPhase ? 1 : 0);
-					return num > 0;
+					return true;
 				},
 				forced: true,
 				async content(event, trigger, player) {
-					const num =
-						player.actionHistory.filter(evt => {
-							return evt.isMe && !evt.isSkipped;
-						}).length - (player == _status.currentPhase ? 1 : 0);
-					await player.draw({ num });
+					await player.draw();
 				},
 			},
 			first: {
@@ -586,6 +580,7 @@ const skills = {
 			},
 			effect: {
 				audio: "mbqiliu",
+				logAudio: () => ["mbqiliu5.mp3", "mbqiliu6.mp3"],
 				charlotte: true,
 				forced: true,
 				onremove: true,
@@ -706,7 +701,7 @@ const skills = {
 			content(storage = [0, 0]) {
 				let str = `<li>使用牌数：${storage[0]}/2`;
 				if (storage[1] > 0) {
-					str += `<li>本回合蓄力点最大值：${storage[1]}`;
+					str += `<li>本回合蓄力值最大值：${storage[1]}`;
 				}
 				return str;
 			},
@@ -721,7 +716,7 @@ const skills = {
 						targets.length > 1
 							? await player
 									.chooseTarget({
-										prompt: "进趋：令一名有蓄力技的角色获得1点蓄力点",
+										prompt: "进趋：令一名有蓄力技的角色获得1点蓄力值",
 										forced: true,
 										filterTarget(card, player, target) {
 											return get.event().targets?.includes(target);
@@ -5946,15 +5941,8 @@ const skills = {
 			return get.type2(evt.card) == get.type2(event.card) || get.suit(evt.card) == get.suit(event.card);
 		},
 		forced: true,
-		logAudio(event) {
-			const history = game.getAllGlobalHistory("useCard"),
-				index = history.indexOf(event);
-			const evt = history[index - 1];
-			const bool1 = get.type2(evt.card) == get.type2(event.card),
-				bool2 = get.suit(evt.card) == get.suit(event.card),
-				bool3 = get.name(evt.card) == get.name(event.card);
-			return bool1 && bool2 && bool3 ? "mbshiju3.mp3" : 2;
-		},
+		popup: false,
+		logAudio: index => (typeof index === "number" ? `mbshiju${index}.mp3` : 2),
 		async content(event, trigger, player) {
 			const history = game.getAllGlobalHistory("useCard"),
 				index = history.indexOf(trigger);
@@ -5965,6 +5953,7 @@ const skills = {
 			const bool1 = get.type2(evt.card) == get.type2(trigger.card),
 				bool2 = get.suit(evt.card) == get.suit(trigger.card),
 				bool3 = get.name(evt.card) == get.name(trigger.card);
+			player.logSkill(event.name, null, null, null, [bool1 && bool2 && bool3 ? 3 : get.rand(1, 2)]);
 			if (bool1) {
 				await player.gain(get.cards(1, true), "gain2", false);
 			}
@@ -11420,11 +11409,11 @@ const skills = {
 							//无懈部分
 							if (event.name === "chooseToUse" && event.type === "wuxie") {
 								const { respondTo } = event;
-								if (!respondTo) {
+								if (!respondTo || !respondTo[0]) {
 									return;
 								}
 								//若被响应者有〖复难〗且响应者对被响应者态度值为负，则改收益为0，不用【无懈】
-								if (respondTo[1].hasSkill("mbfunan") && get.attitude(event.player, respondTo[0]) < 0) {
+								if (respondTo[0].hasSkill("mbfunan") && get.attitude(event.player, respondTo[0]) < 0) {
 									return 0;
 								}
 							}
@@ -27753,34 +27742,36 @@ const skills = {
 					return eff;
 				})
 				.forResult();
-			if (!result2.bool) {
+			if (!result2?.bool) {
 				return;
 			}
 			const target = result2.targets[0];
 			player.line(target, "thunder");
+			let result3 = {};
 			if (cards.length == 1) {
-				return;
+				result3 = { bool: true, moved: [cards, []] };
+			} else {
+				result3 = await player
+					.chooseToMove("整经：请分配整理出的经典", true)
+					.set("list", [["置于" + get.translation(target) + "的武将牌上", cards], ["自己获得"]])
+					.set("filterMove", function (from, to, moved) {
+						if (moved[0].length == 1 && to == 1 && from.link == moved[0][0]) {
+							return false;
+						}
+						return true;
+					})
+					.set("filterOk", function (moved) {
+						return moved[0].length > 0;
+					})
+					.set("processAI", function (list) {
+						var cards = list[0][1].slice(0).sort(function (a, b) {
+							return get.value(a) - get.value(b);
+						});
+						return [cards.splice(0, 1), cards];
+					})
+					.forResult();
 			}
-			const result3 = await player
-				.chooseToMove("整经：请分配整理出的经典", true)
-				.set("list", [["置于" + get.translation(target) + "的武将牌上", cards], ["自己获得"]])
-				.set("filterMove", function (from, to, moved) {
-					if (moved[0].length == 1 && to == 1 && from.link == moved[0][0]) {
-						return false;
-					}
-					return true;
-				})
-				.set("filterOk", function (moved) {
-					return moved[0].length > 0;
-				})
-				.set("processAI", function (list) {
-					var cards = list[0][1].slice(0).sort(function (a, b) {
-						return get.value(a) - get.value(b);
-					});
-					return [cards.splice(0, 1), cards];
-				})
-				.forResult();
-			if (result3.bool) {
+			if (result3?.bool) {
 				const cards3 = result3.moved[0],
 					gains = result3.moved[1];
 				target.addSkill("zhengjing2");
