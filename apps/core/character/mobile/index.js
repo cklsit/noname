@@ -72,6 +72,7 @@ game.import("character", function () {
 			pot_zhouyu: [
 				["pot_zhouyu_shadow", []],
 			],
+			mb_dm_caozhi: [["mb_dm_caozhi_shadow", ["img:image/character/mb_dm_caozhi.jpg"]]],
 		},
 		card: { ...cards },
 		skill: { ...skills },

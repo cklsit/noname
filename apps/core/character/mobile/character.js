@@ -1390,6 +1390,13 @@ const characters = {
 		hp: 4,
 		skills: ["zhudian"],
 	},
+	mb_dm_caozhi: {
+		sex: "male",
+		group: "devil",
+		hp: 3,
+		skills: ["mbweiqing", "mbshiwei", "mbshuli", "mbchouli"],
+		groupInGuozhan: "wei",
+	},
 };
 
 export default characters;

@@ -207,4 +207,5 @@ export default {
 	ol_maliang: "多谋善断",
 	mb_shen_lvbu: "修罗之道",
 	mb_suyue: "岵裁灵埏",
+	mb_dm_caozhi: "顾望怀愁",
 };

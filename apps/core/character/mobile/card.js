@@ -313,5 +313,97 @@ const cards = {
 		//image: 'image/card/mbjianji_card.png',
 		//fullimage: true,
 	},
+	mb_chouli: {
+		audio: "jiu",
+		fullskin: true,
+		image: "image/card/mb_chouli.png",
+		derivation: "mb_dm_caozhi",
+		type: "basic",
+		toself: true,
+		enable: true,
+		lianheng: true,
+		logv: false,
+		savable(card, player, dying) {
+			return dying === player || player.hasSkillTag("jiuOther", null, dying, true);
+		},
+		selectTarget: -1,
+		modTarget: true,
+		filterTarget(card, player, target) {
+			return target === player;
+		},
+		global: ["mb_chouli_skill"],
+		async content(event, trigger, player) {
+			const target = event.target;
+			const targets = event.targets;
+			const cards = event.cards;
+			let card = event.card;
+			if (typeof event.baseDamage !== "number") {
+				event.baseDamage = 1;
+			}
+			if (target.isDying() || event.getParent(2).type === "dying") {
+				await target.recover();
+			} else {
+				game.addVideo("jiuNode", target, true);
+				if (cards && cards.length) {
+					card = cards[0];
+				}
+				if (!target.storage.jiu) {
+					target.storage.jiu = 0;
+				}
+				target.storage.jiu += event.baseDamage;
+				game.broadcastAll(
+					(target, card, gain2) => {
+						target.addSkill("jiu");
+						if (!target.node.jiu && lib.config.jiu_effect) {
+							target.node.jiu = ui.create.div(".playerjiu", target.node.avatar);
+							target.node.jiu2 = ui.create.div(".playerjiu", target.node.avatar2);
+						}
+						if (gain2 && card.clone && (card.clone.parentNode === target.parentNode || card.clone.parentNode === ui.arena)) {
+							card.clone.moveDelete(target);
+						}
+					},
+					target,
+					card,
+					target === targets[0] && cards.length === 1
+				);
+				if (target === targets[0] && cards.length === 1) {
+					if (card.clone && (card.clone.parentNode === target.parentNode || card.clone.parentNode === ui.arena)) {
+						game.addVideo("gain2", target, get.cardsInfo([card]));
+					}
+				}
+			}
+		},
+		ai: {
+			basic: {
+				useful: (card, i) => {
+					if (_status.event.player.hp > 1) {
+						return i === 0 ? 4.5 : 1.5;
+					}
+					return i === 0 ? 7.5 : 3;
+				},
+				value: (card, player, i) => {
+					if (player.hp > 1) {
+						return i === 0 ? 5.5 : 1.5;
+					}
+					return i === 0 ? 7.5 : 3;
+				},
+			},
+			order(item, player) {
+				if (_status.event.dying) {
+					return 9;
+				}
+				return lib.card.jiu.ai.order(item, player);
+			},
+			result: {
+				target(player, target, card) {
+					return lib.card.jiu.ai.result.target(player, target, card);
+				},
+			},
+			tag: {
+				recover: 1,
+				save: 1,
+			},
+		},
+	},
 };
 export default cards;

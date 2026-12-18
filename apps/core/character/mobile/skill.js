@@ -33389,6 +33389,491 @@ const skills = {
 		},
 		subSkill: { used: { charlotte: true, onremove: true } },
 	},
+	// 魔曹植
+	mbweiqing: {
+		audio: 4,
+		audioname: ["mb_dm_caozhi_shadow"],
+		audioname2: {
+			mb_dm_caozhi_shadow: 6,
+		},
+		enable: "phaseUse",
+		usable: 1,
+		/** 获取目标本局首张使用的非转化、非虚拟的普通锦囊牌对应实体牌 */
+		getFirstTrickCard(target) {
+			const evt = target.getAllHistory("useCard", evtx => get.type(evtx.card) === "trick" && !get.is.convertedCard(evtx.card) && !get.is.virtualCard(evtx.card))[0];
+			return evt?.cards?.[0] || null;
+		},
+		/** 判断实体牌是否处于游戏内且可由当前角色获得 */
+		isGainableInGame(card, player) {
+			if (!card) {
+				return false;
+			}
+			const pos = get.position(card, true);
+			return Boolean(pos && pos !== "s" && pos !== "o" && !(get.owner(card) === player && pos === "h"));
+		},
+		filter(event, player) {
+			return game.hasPlayer(target => {
+				const card = lib.skill.mbweiqing.getFirstTrickCard(target);
+				return lib.skill.mbweiqing.isGainableInGame(card, player);
+			});
+		},
+		filterTarget(card, player, target) {
+			const firstCard = lib.skill.mbweiqing.getFirstTrickCard(target);
+			return lib.skill.mbweiqing.isGainableInGame(firstCard, player);
+		},
+		async content(event, trigger, player) {
+			const card = lib.skill.mbweiqing.getFirstTrickCard(event.target);
+			if (card) {
+				const pos = get.position(card, true);
+				if (pos && pos !== "s" && pos !== "o") {
+					await player.gain({
+						cards: [card],
+						source: get.owner(card),
+						animate: "gain2",
+					});
+				}
+			}
+			const result = await player
+				.chooseBool({
+					prompt: "维清：是否翻面，令你本回合使用♣牌无距离和次数限制？",
+					ai: () => {
+						if (player.isTurnedOver()) {
+							return true;
+						}
+						const usableClubs = player.countCards("h", cardx => get.suit(cardx) === "club" && player.hasValueTarget(cardx));
+						if (player.hasSkill("mbyousijing")) {
+							return usableClubs >= 3;
+						}
+						return usableClubs >= 2;
+					},
+				})
+				.forResult();
+			if (result?.bool) {
+				await player.turnOver();
+				player.addTempSkill("mbweiqing_club");
+			}
+		},
+		group: ["mbweiqing_draw"],
+		subSkill: {
+			draw: {
+				audio: "mbweiqing",
+				audioname: ["mb_dm_caozhi_shadow"],
+				audioname2: {
+					mb_dm_caozhi_shadow: 6,
+				},
+				trigger: {
+					global: ["turnOverAfter", "useCardAfter"],
+				},
+				frequent: true,
+				filter(event) {
+					if (event.name === "turnOver") {
+						return true;
+					}
+					if (get.type(event.card) !== "trick" || get.is.convertedCard(event.card) || get.is.virtualCard(event.card)) {
+						return false;
+					}
+					const list = event.player.getAllHistory("useCard", evt => get.type(evt.card) === "trick" && !get.is.convertedCard(evt.card) && !get.is.virtualCard(evt.card));
+					return list.length > 0 && list[0] === event;
+				},
+				async content(event, trigger, player) {
+					await player.draw();
+				},
+			},
+			club: {
+				charlotte: true,
+				mark: true,
+				intro: {
+					content: "本回合使用♣牌无距离和次数限制",
+				},
+				mod: {
+					cardUsable(card) {
+						if (get.suit(card) === "club") {
+							return Infinity;
+						}
+					},
+					targetInRange(card) {
+						if (get.suit(card) === "club") {
+							return true;
+						}
+					},
+				},
+			},
+		},
+		ai: {
+			order: 7,
+			result: {
+				target(player, target) {
+					const card = lib.skill.mbweiqing.getFirstTrickCard(target);
+					if (!card) {
+						return 0;
+					}
+					const owner = get.owner(card);
+					let score = get.value(card, player);
+					if (get.suit(card, false) === "club") {
+						score += 3;
+					}
+					if (owner && owner !== player) {
+						return get.attitude(player, owner) > 0 ? 0.5 : score;
+					}
+					return score;
+				},
+			},
+		},
+	},
+	mbshiwei: {
+		audio: 2,
+		audioname: ["mb_dm_caozhi_shadow"],
+		audioname2: {
+			mb_dm_caozhi_shadow: 2,
+		},
+		locked: true,
+		derivation: "mbyousijing",
+		mark: true,
+		init(player) {
+			if (typeof player.storage.mbshiwei !== "number") {
+				player.storage.mbshiwei = 0;
+			}
+		},
+		intro: {
+			markcount(storage, player) {
+				if (player.hasSkill("mbyousijing")) {
+					return "境";
+				}
+				return storage || 0;
+			},
+			content(storage, player) {
+				if (player.hasSkill("mbyousijing")) {
+					return "已进入“幽思境”状态（直至翻面）";
+				}
+				return `已累积获得 ${storage || 0}/7 张♣牌`;
+			},
+		},
+		trigger: {
+			player: "gainAfter",
+			global: "loseAsyncAfter",
+		},
+		filter(event, player) {
+			if (player.hasSkill("mbyousijing")) {
+				return false;
+			}
+			const cards = event.getg(player);
+			return Boolean(cards?.some(card => get.suit(card) === "club"));
+		},
+		async content(event, trigger, player) {
+			const num = trigger.getg(player).filter(card => get.suit(card) === "club").length;
+			player.storage.mbshiwei = (player.storage.mbshiwei || 0) + num;
+			if (player.storage.mbshiwei >= 7) {
+				player.storage.mbshiwei = 0;
+				player.changeSkin({ characterName: "mb_dm_caozhi" }, "mb_dm_caozhi_shadow");
+				await player.addSkills("mbyousijing");
+			}
+			player.markSkill("mbshiwei");
+		},
+	},
+	mbyousijing: {
+		audio: 2,
+		mark: true,
+		intro: {
+			content: "魔状态：每回合结束时，你获得本回合不因使用进入弃牌堆的锦囊牌；若其中有♣牌，则你从牌堆或者弃牌堆额外获得一张锦囊牌。",
+		},
+		/** 获取本回合不因使用进入弃牌堆且仍在弃牌堆中的锦囊牌 */
+		getDiscardTricks() {
+			const cards = [];
+			const isUseDiscard = evt => {
+				if (evt.name !== "cardsDiscard") {
+					return false;
+				}
+				const parent = evt.getParent();
+				if (parent.name !== "orderingDiscard") {
+					return false;
+				}
+				const relatedEvent = parent.relatedEvent || parent.getParent();
+				return relatedEvent.name === "useCard" || relatedEvent.name === "phaseJudge";
+			};
+			game.checkGlobalHistory("cardMove", evt => {
+				if (evt.name === "lose" && evt.position === ui.discardPile) {
+					cards.addArray(evt.cards.filter(card => get.position(card, true) === "d" && get.type2(card) === "trick"));
+				}
+				if (evt.name === "cardsDiscard" && !isUseDiscard(evt)) {
+					cards.addArray(evt.cards.filter(card => get.position(card, true) === "d" && get.type2(card) === "trick"));
+				}
+			});
+			return cards;
+		},
+		trigger: { global: "phaseEnd" },
+		forced: true,
+		locked: false,
+		filter() {
+			return lib.skill.mbyousijing.getDiscardTricks().length > 0;
+		},
+		async content(event, trigger, player) {
+			const cards = lib.skill.mbyousijing.getDiscardTricks();
+			if (!cards.length) {
+				return;
+			}
+			const hasClub = cards.some(card => get.suit(card, false) === "club");
+			await player.gain({
+				cards,
+				animate: "gain2",
+			});
+			if (hasClub) {
+				const pool = [...ui.cardPile.childNodes, ...ui.discardPile.childNodes].filter(card => get.type2(card) === "trick");
+				if (pool.length) {
+					await player.gain({
+						cards: [pool.randomGet()],
+						animate: "gain2",
+					});
+				}
+			}
+		},
+		onremove(player) {
+			if (player.skin?.name === "mb_dm_caozhi_shadow") {
+				player.changeSkin({ characterName: "mb_dm_caozhi" }, "mb_dm_caozhi");
+			}
+			player.markSkill("mbshiwei");
+		},
+		group: ["mbyousijing_exit"],
+		subSkill: {
+			exit: {
+				trigger: { player: "turnOverAfter" },
+				forced: true,
+				popup: false,
+				charlotte: true,
+				async content(event, trigger, player) {
+					await player.removeSkills("mbyousijing");
+				},
+			},
+		},
+	},
+	mbshuli: {
+		audio: 4,
+		audioname: ["mb_dm_caozhi_shadow"],
+		audioname2: {
+			mb_dm_caozhi_shadow: 4,
+		},
+		enable: "phaseUse",
+		usable: 1,
+		filter(event, player) {
+			return player.countDiscardableCards(player, "he") > 0;
+		},
+		filterCard: true,
+		position: "he",
+		selectCard: 1,
+		check(card) {
+			const player = get.player();
+			const val = get.value(card);
+			if (!player.hasSkill("mbyousijing") && get.suit(card) === "club") {
+				return 4 - val;
+			}
+			return 6 - val;
+		},
+		async content(event, trigger, player) {
+			const suit = get.suit(event.cards[0], false);
+			const result = await player
+				.chooseControl({
+					controls: ["选项一", "选项二"],
+					prompt: "黍离：选择一项执行",
+					choiceList: ["获得两张花色相同的牌", `获得一张${get.translation(suit)}【愁醴】`],
+					ai: () => {
+						const hasChouli = Boolean(get.cardPile(card => card.name === "mb_chouli" && get.suit(card, false) === suit) || get.discardPile(card => card.name === "mb_chouli" && get.suit(card, false) === suit));
+						if (hasChouli && (player.hp <= 2 || (player.hasSha() && !player.countCards("h", { name: "mb_chouli" })))) {
+							return "选项二";
+						}
+						return "选项一";
+					},
+				})
+				.forResult();
+			if (result?.control === "选项二") {
+				const chouli = get.cardPile(card => card.name === "mb_chouli" && get.suit(card, false) === suit) || get.discardPile(card => card.name === "mb_chouli" && get.suit(card, false) === suit);
+				if (chouli) {
+					await player.gain({
+						cards: [chouli],
+						animate: "gain2",
+					});
+				}
+			} else {
+				const suitMap = {};
+				for (const card of ui.cardPile.childNodes) {
+					const cardSuit = get.suit(card, false);
+					if (cardSuit && cardSuit !== "none") {
+						(suitMap[cardSuit] ??= []).push(card);
+					}
+				}
+				const doubleSuits = Object.keys(suitMap).filter(s => suitMap[s].length >= 2);
+				let gains = [];
+				if (doubleSuits.length) {
+					gains = suitMap[doubleSuits.randomGet()].randomGets(2);
+				} else {
+					const fallbackSuits = Object.keys(suitMap);
+					if (fallbackSuits.length) {
+						gains = [suitMap[fallbackSuits.randomGet()].randomGet()];
+					}
+				}
+				if (gains.length) {
+					await player.gain({
+						cards: gains,
+						animate: "gain2",
+					});
+				}
+			}
+		},
+		ai: {
+			order: 6,
+			result: {
+				player: 1,
+			},
+		},
+	},
+	mbchouli: {
+		audio: 2,
+		audioname: ["mb_dm_caozhi_shadow"],
+		audioname2: {
+			mb_dm_caozhi_shadow: 2,
+		},
+		charlotte: true,
+		derivation: "mb_chouli",
+		trigger: {
+			global: "phaseBefore",
+			player: "enterGame",
+		},
+		forced: true,
+		silent: true,
+		filter(event) {
+			return (event.name !== "phase" || game.phaseNumber === 0) && !lib.inpile.includes("mb_chouli");
+		},
+		async content() {
+			const cards = lib.suit.map(suit => game.createCard2("mb_chouli", suit, 7));
+			game.broadcastAll(() => {
+				lib.inpile.add("mb_chouli");
+			});
+			await game.cardsGotoPile(cards, () => ui.cardPile.childNodes[get.rand(0, ui.cardPile.childNodes.length - 1)]);
+		},
+	},
+	mb_chouli_skill: {
+		charlotte: true,
+		mod: {
+			ignoredHandcard(card, player) {
+				if (get.name(card, player) === "mb_chouli") {
+					return true;
+				}
+			},
+			cardDiscardable(card, player, name) {
+				if (name === "phaseDiscard" && get.name(card, player) === "mb_chouli") {
+					return false;
+				}
+			},
+			cardEnabled(card, player) {
+				if (card.name === "mb_chouli" && player.storage.mb_chouli_ban?.length) {
+					const targetCards = get.itemtype(card) === "card" ? [card] : card.cards || [];
+					if (targetCards.some(c => player.storage.mb_chouli_ban.some(([banned]) => banned === c))) {
+						return false;
+					}
+				}
+			},
+			cardSavable(card, player) {
+				if (card.name === "mb_chouli" && player.storage.mb_chouli_ban?.length) {
+					const targetCards = get.itemtype(card) === "card" ? [card] : card.cards || [];
+					if (targetCards.some(c => player.storage.mb_chouli_ban.some(([banned]) => banned === c))) {
+						return false;
+					}
+				}
+			},
+		},
+		group: ["mb_chouli_skill_audio", "mb_chouli_skill_return", "mb_chouli_skill_unlock", "mb_chouli_skill_retag"],
+		subSkill: {
+			audio: {
+				charlotte: true,
+				trigger: { player: "useCard1" },
+				forced: true,
+				popup: false,
+				filter(event, player) {
+					return event.card.name === "mb_chouli" && player.hasSkill("mbchouli");
+				},
+				async content(event, trigger, player) {
+					trigger.audio = false;
+					game.trySkillAudio("mbchouli", player, true);
+				},
+			},
+			return: {
+				charlotte: true,
+				trigger: { player: "useCardAfter" },
+				forced: true,
+				popup: false,
+				filter(event) {
+					return event.card.name === "mb_chouli" && event.cards?.some(c => c.name === "mb_chouli" && ["o", "d"].includes(get.position(c, true)));
+				},
+				async content(event, trigger, player) {
+					const cards = trigger.cards.filter(c => c.name === "mb_chouli" && ["o", "d"].includes(get.position(c, true)));
+					if (!cards.length) {
+						return;
+					}
+					const banList = (player.storage.mb_chouli_ban ??= []);
+					for (const card of cards) {
+						const suit = get.suit(card, false);
+						if (!banList.some(([c]) => c === card)) {
+							banList.push([card, suit]);
+						}
+					}
+					await player.gain({
+						cards,
+						animate: "gain2",
+						gaintag: ["mb_chouli_ban"],
+					});
+				},
+			},
+			unlock: {
+				charlotte: true,
+				trigger: { player: "useCard" },
+				forced: true,
+				popup: false,
+				filter(event, player) {
+					return get.type2(event.card) === "trick" && Boolean(player.storage.mb_chouli_ban?.length);
+				},
+				async content(event, trigger, player) {
+					const suit = get.suit(trigger.card);
+					if (!suit || suit === "none") {
+						return;
+					}
+					const unlocked = [];
+					player.storage.mb_chouli_ban = player.storage.mb_chouli_ban.filter(([card, cardSuit]) => {
+						if (cardSuit === suit) {
+							unlocked.push(card);
+							return false;
+						}
+						return true;
+					});
+					if (!player.storage.mb_chouli_ban.length) {
+						delete player.storage.mb_chouli_ban;
+					}
+					if (unlocked.length) {
+						player.removeGaintag("mb_chouli_ban", unlocked);
+					}
+				},
+			},
+			retag: {
+				charlotte: true,
+				trigger: {
+					player: "gainAfter",
+					global: "loseAsyncAfter",
+				},
+				forced: true,
+				popup: false,
+				filter(event, player) {
+					if (!player.storage.mb_chouli_ban?.length) {
+						return false;
+					}
+					const cards = event.getg(player);
+					return Boolean(cards?.some(c => player.storage.mb_chouli_ban.some(([banned]) => banned === c) && !c.hasGaintag("mb_chouli_ban")));
+				},
+				async content(event, trigger, player) {
+					const cards = trigger.getg(player).filter(c => player.storage.mb_chouli_ban.some(([banned]) => banned === c) && !c.hasGaintag("mb_chouli_ban"));
+					if (cards.length) {
+						player.addGaintag(cards, "mb_chouli_ban");
+					}
+				},
+			},
+		},
+	},
 };
 
 export default skills;
